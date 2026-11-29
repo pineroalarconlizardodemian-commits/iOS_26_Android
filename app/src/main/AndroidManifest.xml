@@ -1,10 +1,11 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Permiso para mostrar el Assistive Touch flotante -->
+    <!-- Permiso para ventanas flotantes -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Visibilidad de las aplicaciones instaladas -->
+    <!-- Visibilidad de aplicaciones instaladas -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -20,7 +21,7 @@
         android:theme="@style/AppTheme"
         android:supportsRtl="true">
 
-        <!-- Actividad principal del launcher -->
+        <!-- Actividad principal -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -40,13 +41,13 @@
 
         </activity>
 
-        <!-- Servicio del botón Assistive Touch -->
+        <!-- Assistive Touch -->
         <service
             android:name=".AssistiveTouchService"
             android:enabled="true"
             android:exported="false" />
 
-        <!-- Servicio de notificaciones -->
+        <!-- Notificaciones -->
         <service
             android:name=".service.NotificationListener"
             android:label="iOS 26 Android - Notificaciones"
@@ -58,6 +59,18 @@
             </intent-filter>
 
         </service>
+
+        <!-- Dynamic Island -->
+        <service
+            android:name=".service.FloatingIslandService"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Música -->
+        <service
+            android:name=".service.MusicService"
+            android:enabled="true"
+            android:exported="false" />
 
     </application>
 
