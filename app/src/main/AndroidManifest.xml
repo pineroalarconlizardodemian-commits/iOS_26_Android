@@ -47,7 +47,7 @@
             android:enabled="true"
             android:exported="false" />
 
-        <!-- Notificaciones -->
+        <!-- Servicio de notificaciones -->
         <service
             android:name=".service.NotificationListener"
             android:label="iOS 26 Android - Notificaciones"
@@ -66,9 +66,15 @@
             android:enabled="true"
             android:exported="false" />
 
-        <!-- Música -->
+        <!-- Servicio multimedia -->
         <service
             android:name=".service.MusicService"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Servicio del Centro de control -->
+        <service
+            android:name=".service.ControlCenterService"
             android:enabled="true"
             android:exported="false" />
 
