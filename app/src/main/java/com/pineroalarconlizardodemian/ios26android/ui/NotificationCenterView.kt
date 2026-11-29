@@ -1,16 +1,19 @@
 
-package com.pineroalarcondemian.ios26android.ui
+package com.pineroalarconlizardodemian.ios26android.ui
 
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.pineroalarconlizardodemian.ios26android.service.NotificationItem
+import com.pineroalarconlizardodemian.ios26android.service.NotificationListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -20,6 +23,11 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
     private val white = Color.WHITE
     private lateinit var notificationsList: LinearLayout
     private lateinit var emptyMessage: TextView
+
+    private val notificationCallback:
+        (List<NotificationItem>) -> Unit = { items ->
+            renderNotifications(items)
+        }
 
     init {
         setBackgroundColor(Color.argb(145, 0, 0, 0))
@@ -126,7 +134,7 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
             )
         )
 
-        // Encabezado de avisos
+        // Encabezado de notificaciones
 
         val notificationHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -153,8 +161,13 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
         }
 
         clearButton.setOnClickListener {
-            notificationsList.removeAllViews()
-            emptyMessage.visibility = View.VISIBLE
+            val listener = NotificationListener.activeInstance
+
+            if (listener != null) {
+                listener.clearAllNotifications()
+            } else {
+                renderNotifications(emptyList())
+            }
         }
 
         notificationHeader.addView(
@@ -163,7 +176,6 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
         )
 
         notificationHeader.addView(clearButton)
-
         content.addView(notificationHeader)
 
         // Lista desplazable
@@ -181,12 +193,10 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
             textSize = 15f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            visibility = View.GONE
             setPadding(0, dp(30), 0, dp(30))
         }
 
         notificationsList.addView(emptyMessage)
-
         scroll.addView(notificationsList)
 
         content.addView(
@@ -198,33 +208,10 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
             )
         )
 
-        // Notificaciones de demostración
-
-        addNotification(
-            "Mensajes",
-            "Tienes una nueva notificación de ejemplo.",
-            "Ahora"
-        )
-
-        addNotification(
-            "Sistema",
-            "Tu pantalla de inicio está preparada.",
-            "Hace 5 min"
-        )
-
-        addNotification(
-            "Aplicaciones",
-            "Aquí aparecerán tus notificaciones.",
-            "Hace 10 min"
-        )
-
         // Indicador inferior
 
         val indicator = View(context).apply {
-            background = roundedBackground(
-                Color.WHITE,
-                20
-            )
+            background = roundedBackground(Color.WHITE, 20)
         }
 
         content.addView(
@@ -239,14 +226,62 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
         )
     }
 
-    private fun addNotification(
-        appName: String,
-        message: String,
-        time: String
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+
+        NotificationListener.onNotificationsChanged =
+            notificationCallback
+
+        renderNotifications(
+            NotificationListener.notifications
+        )
+    }
+
+    override fun onDetachedFromWindow() {
+        if (NotificationListener.onNotificationsChanged ===
+            notificationCallback
+        ) {
+            NotificationListener.onNotificationsChanged = null
+        }
+
+        super.onDetachedFromWindow()
+    }
+
+    private fun renderNotifications(
+        items: List<NotificationItem>
     ) {
+        notificationsList.removeAllViews()
+
+        if (items.isEmpty()) {
+            emptyMessage.visibility = View.VISIBLE
+            notificationsList.addView(emptyMessage)
+            return
+        }
 
         emptyMessage.visibility = View.GONE
 
+        items.forEach { item ->
+            val time = DateUtils.getRelativeTimeSpanString(
+                item.postTime,
+                System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS
+            ).toString()
+
+            addNotification(
+                appName = item.appName,
+                title = item.title,
+                message = item.text,
+                time = time
+            )
+        }
+    }
+
+    private fun addNotification(
+        appName: String,
+        title: String,
+        message: String,
+        time: String
+    ) {
         val card = LiquidGlassView(
             context = context,
             blurRadius = 12f,
@@ -265,15 +300,17 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
         }
 
         val appTitle = TextView(context).apply {
-            text = appName
-            textSize = 15f
+            text = "$appName · $title"
+            textSize = 14f
             setTextColor(white)
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
         val timeText = TextView(context).apply {
             text = time
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.END
         }
@@ -286,9 +323,13 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
         topRow.addView(timeText)
 
         val messageText = TextView(context).apply {
-            text = message
+            text = message.ifBlank {
+                "Nueva notificación"
+            }
             textSize = 14f
             setTextColor(white)
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
 
         cardContent.addView(topRow)
@@ -306,7 +347,7 @@ class NotificationCenterView(context: Context) : FrameLayout(context) {
             card,
             LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT,
-                dp(90)
+                LayoutParams.WRAP_CONTENT
             ).apply {
                 bottomMargin = dp(10)
             }
