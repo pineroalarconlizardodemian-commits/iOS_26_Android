@@ -5,7 +5,6 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
@@ -41,8 +40,8 @@ class AssistiveTouchService : Service() {
             return
         }
 
-        windowManager = getSystemService(WINDOW_SERVICE)
-                as WindowManager
+        windowManager =
+            getSystemService(WINDOW_SERVICE) as WindowManager
 
         createFloatingButton()
     }
@@ -207,8 +206,10 @@ class AssistiveTouchService : Service() {
 
             action.contains("Centro de control") -> {
                 closeMenu()
+
                 sendBroadcast(
                     Intent("com.pineroalarconlizardodemian.ios26android.OPEN_CONTROL_CENTER")
+                        .setPackage(packageName)
                 )
             }
 
@@ -226,6 +227,7 @@ class AssistiveTouchService : Service() {
                 ).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
+
                 startActivity(intent)
                 closeMenu()
             }
