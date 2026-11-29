@@ -10,13 +10,17 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.*
 import android.text.Editable
 import android.text.TextWatcher
@@ -28,21 +32,41 @@ class MainActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private lateinit var appContainer: LinearLayout
+    private lateinit var searchInput: EditText
+    private lateinit var dock: LinearLayout
+    private lateinit var clockView: TextView
+    private lateinit var dateView: TextView
+
     private lateinit var apps: List<AppEntry>
 
     private val backgroundColor = Color.rgb(20, 19, 37)
     private val panelColor = Color.rgb(42, 39, 62)
     private val accentColor = Color.rgb(185, 167, 255)
 
-    private val controlCenterReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action ==
-                "com.pineroalarconlizardodemian.ios26android.OPEN_CONTROL_CENTER"
-            ) {
-                showControlCenter()
-            }
+    private val clockHandler = Handler(Looper.getMainLooper())
+
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            updateClock()
+            clockHandler.postDelayed(this, 1000)
         }
     }
+
+    private val controlCenterReceiver =
+        object : BroadcastReceiver() {
+
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?
+            ) {
+                if (
+                    intent?.action ==
+                    "com.pineroalarconlizardodemian.ios26android.OPEN_CONTROL_CENTER"
+                ) {
+                    showControlCenter()
+                }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,19 +94,61 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
 
+        clockHandler.removeCallbacks(clockRunnable)
+        clockHandler.post(clockRunnable)
+
+        // Actualizar las aplicaciones instaladas
+        apps = LauncherApps.getInstalledApps(this)
+
+        if (::appContainer.isInitialized) {
+            showApps(searchInput.text.toString())
+            updateDock()
+        }
+
+        // Iniciar Assistive Touch si tiene permiso
         if (Settings.canDrawOverlays(this)) {
             startAssistiveTouchService()
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        clockHandler.removeCallbacks(clockRunnable)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+
+        clockHandler.removeCallbacks(clockRunnable)
 
         try {
             unregisterReceiver(controlCenterReceiver)
         } catch (_: Exception) {
         }
     }
+
+    // Reloj y fecha
+
+    private fun updateClock() {
+
+        val now = Date()
+
+        if (::clockView.isInitialized) {
+            clockView.text = SimpleDateFormat(
+                "HH:mm",
+                Locale.getDefault()
+            ).format(now)
+        }
+
+        if (::dateView.isInitialized) {
+            dateView.text = SimpleDateFormat(
+                "EEEE, d 'de' MMMM",
+                Locale("es", "MX")
+            ).format(now)
+        }
+    }
+
+    // Pantalla principal
 
     private fun showHomeScreen() {
 
@@ -101,12 +167,7 @@ class MainActivity : Activity() {
             )
         }
 
-        val clock = TextView(this).apply {
-            text = SimpleDateFormat(
-                "HH:mm",
-                Locale.getDefault()
-            ).format(Date())
-
+        clockView = TextView(this).apply {
             textSize = 64f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -117,24 +178,22 @@ class MainActivity : Activity() {
             )
         }
 
-        root.addView(clock)
+        root.addView(clockView)
 
-        val date = TextView(this).apply {
-            text = SimpleDateFormat(
-                "EEEE, d 'de' MMMM",
-                Locale("es", "MX")
-            ).format(Date())
-
+        dateView = TextView(this).apply {
             textSize = 17f
             gravity = Gravity.CENTER
             setTextColor(Color.LTGRAY)
         }
 
-        root.addView(date)
+        root.addView(dateView)
 
-        addSpace(root, 25)
+        updateClock()
+
+        addSpace(root, 20)
 
         // Dynamic Island
+
         val islandContainer = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
@@ -154,7 +213,9 @@ class MainActivity : Activity() {
 
         root.addView(islandContainer)
 
-        addSpace(root, 25)
+        addSpace(root, 22)
+
+        // Título
 
         val title = TextView(this).apply {
             text = "Aplicaciones"
@@ -168,7 +229,9 @@ class MainActivity : Activity() {
 
         addSpace(root, 12)
 
-        val searchInput = EditText(this).apply {
+        // Buscador
+
+        searchInput = EditText(this).apply {
             hint = "Buscar aplicaciones..."
             textSize = 15f
             setSingleLine(true)
@@ -192,7 +255,11 @@ class MainActivity : Activity() {
 
         addSpace(root, 10)
 
-        val scroll = ScrollView(this)
+        // Lista de aplicaciones
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+        }
 
         appContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -211,6 +278,7 @@ class MainActivity : Activity() {
 
         searchInput.addTextChangedListener(
             object : TextWatcher {
+
                 override fun beforeTextChanged(
                     s: CharSequence?,
                     start: Int,
@@ -227,9 +295,13 @@ class MainActivity : Activity() {
                     showApps(s.toString())
                 }
 
-                override fun afterTextChanged(s: Editable?) {}
+                override fun afterTextChanged(
+                    s: Editable?
+                ) {}
             }
         )
+
+        // Botón Assistive Touch
 
         val assistiveButton = createActionButton(
             "Activar Assistive Touch"
@@ -247,7 +319,9 @@ class MainActivity : Activity() {
 
         addSpace(root, 10)
 
-        val dock = LinearLayout(this).apply {
+        // Dock
+
+        dock = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(10, 12, 10, 12)
@@ -266,12 +340,27 @@ class MainActivity : Activity() {
             )
         )
 
+        updateDock()
+        showApps("")
+
+        setContentView(root)
+    }
+
+    // Actualizar el Dock
+
+    private fun updateDock() {
+
+        if (!::dock.isInitialized) return
+
+        dock.removeAllViews()
+
         apps.take(4).forEach { app ->
 
             val icon = ImageView(this).apply {
                 setImageDrawable(app.icon)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(8, 5, 8, 5)
+                contentDescription = app.label
 
                 setOnClickListener {
                     launchApp(app.packageName)
@@ -287,21 +376,25 @@ class MainActivity : Activity() {
                 )
             )
         }
-
-        showApps("")
-
-        setContentView(root)
     }
 
+    // Mostrar aplicaciones
+
     private fun showApps(query: String) {
+
+        if (!::appContainer.isInitialized) return
 
         appContainer.removeAllViews()
 
         val filteredApps = apps.filter {
-            it.label.contains(query, ignoreCase = true)
+            it.label.contains(
+                query,
+                ignoreCase = true
+            )
         }
 
         if (filteredApps.isEmpty()) {
+
             val empty = TextView(this).apply {
                 text = "No se encontraron aplicaciones"
                 textSize = 15f
@@ -329,6 +422,7 @@ class MainActivity : Activity() {
             val icon = ImageView(this).apply {
                 setImageDrawable(app.icon)
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = app.label
             }
 
             item.addView(
@@ -342,7 +436,8 @@ class MainActivity : Activity() {
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                ellipsize =
+                    android.text.TextUtils.TruncateAt.END
             }
 
             item.addView(
@@ -381,6 +476,7 @@ class MainActivity : Activity() {
     }
 
     // Centro de control
+
     private fun showControlCenter() {
 
         val dialog = Dialog(this)
@@ -422,40 +518,61 @@ class MainActivity : Activity() {
         }
 
         content.addView(subtitle)
+
         addSpace(content, 22)
+
+        // Wi-Fi y Bluetooth
 
         val row1 = LinearLayout(this)
 
         row1.addView(
-            createControlTile("Wi-Fi"),
+            createControlTile(
+                "Wi-Fi",
+                Settings.ACTION_WIFI_SETTINGS
+            ),
             LinearLayout.LayoutParams(0, 105, 1f)
         )
 
         row1.addView(
-            createControlTile("Bluetooth"),
+            createControlTile(
+                "Bluetooth",
+                Settings.ACTION_BLUETOOTH_SETTINGS
+            ),
             LinearLayout.LayoutParams(0, 105, 1f)
         )
 
         content.addView(row1)
+
         addSpace(content, 12)
+
+        // Modo avión y No molestar
 
         val row2 = LinearLayout(this)
 
         row2.addView(
-            createControlTile("Modo avión"),
+            createControlTile(
+                "Modo avión",
+                Settings.ACTION_AIRPLANE_MODE_SETTINGS
+            ),
             LinearLayout.LayoutParams(0, 105, 1f)
         )
 
         row2.addView(
-            createControlTile("No molestar"),
+            createControlTile(
+                "No molestar",
+                Settings.ACTION_ZEN_MODE_SETTINGS
+            ),
             LinearLayout.LayoutParams(0, 105, 1f)
         )
 
         content.addView(row2)
+
         addSpace(content, 20)
 
+        // Brillo de la ventana del launcher
+
         val brightnessTitle = TextView(this).apply {
-            text = "☀  Brillo"
+            text = "☀  Brillo de esta pantalla"
             textSize = 17f
             setTextColor(Color.WHITE)
         }
@@ -468,10 +585,24 @@ class MainActivity : Activity() {
         }
 
         content.addView(brightness)
+
         addSpace(content, 15)
 
+        // Volumen real de multimedia
+
+        val audioManager =
+            getSystemService(AUDIO_SERVICE) as AudioManager
+
+        val maxVolume = audioManager.getStreamMaxVolume(
+            AudioManager.STREAM_MUSIC
+        )
+
+        val currentVolume = audioManager.getStreamVolume(
+            AudioManager.STREAM_MUSIC
+        )
+
         val volumeTitle = TextView(this).apply {
-            text = "♫  Volumen"
+            text = "♫  Volumen multimedia"
             textSize = 17f
             setTextColor(Color.WHITE)
         }
@@ -479,20 +610,45 @@ class MainActivity : Activity() {
         content.addView(volumeTitle)
 
         val volume = SeekBar(this).apply {
-            max = 100
-            progress = 60
+            max = maxVolume
+            progress = currentVolume
         }
 
+        volume.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    if (fromUser) {
+                        audioManager.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            progress,
+                            0
+                        )
+                    }
+                }
+
+                override fun onStartTrackingTouch(
+                    seekBar: SeekBar?
+                ) {}
+
+                override fun onStopTrackingTouch(
+                    seekBar: SeekBar?
+                ) {}
+            }
+        )
+
         content.addView(volume)
+
         addSpace(content, 20)
 
         content.addView(
             createActionButton("Ajustes del dispositivo") {
                 dialog.dismiss()
-
-                startActivity(
-                    Intent(Settings.ACTION_SETTINGS)
-                )
+                openSettingsAction(Settings.ACTION_SETTINGS)
             }
         )
 
@@ -508,10 +664,14 @@ class MainActivity : Activity() {
         panel.addView(scroll)
 
         dialog.setContentView(panel)
-
         dialog.show()
 
         dialog.window?.apply {
+
+            addFlags(
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            )
+
             setBackgroundDrawableResource(
                 android.R.color.transparent
             )
@@ -523,14 +683,49 @@ class MainActivity : Activity() {
 
             setDimAmount(0.35f)
         }
+
+        brightness.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    if (fromUser) {
+
+                        val window = dialog.window ?: return
+
+                        val params = window.attributes
+
+                        params.screenBrightness =
+                            0.01f + (progress / 100f) * 0.99f
+
+                        window.attributes = params
+                    }
+                }
+
+                override fun onStartTrackingTouch(
+                    seekBar: SeekBar?
+                ) {}
+
+                override fun onStopTrackingTouch(
+                    seekBar: SeekBar?
+                ) {}
+            }
+        )
     }
 
-    private fun createControlTile(name: String): TextView {
+    // Botones del Centro de control
 
-        var enabled = true
+    private fun createControlTile(
+        name: String,
+        settingsAction: String
+    ): TextView {
 
         return TextView(this).apply {
-            text = "●\n$name\nActivado"
+
+            text = "●\n$name\nAbrir ajustes"
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -542,18 +737,26 @@ class MainActivity : Activity() {
             )
 
             setOnClickListener {
-                enabled = !enabled
-
-                text = "●\n$name\n" +
-                    if (enabled) "Activado" else "Desactivado"
-
-                background = roundedBackground(
-                    if (enabled) accentColor else panelColor,
-                    25f
-                )
+                openSettingsAction(settingsAction)
             }
         }
     }
+
+    private fun openSettingsAction(action: String) {
+
+        try {
+            startActivity(Intent(action))
+        } catch (_: Exception) {
+
+            Toast.makeText(
+                this,
+                "No se pudo abrir este ajuste",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    // Botones generales
 
     private fun createActionButton(
         name: String,
@@ -561,6 +764,7 @@ class MainActivity : Activity() {
     ): TextView {
 
         return TextView(this).apply {
+
             text = name
             textSize = 15f
             gravity = Gravity.CENTER
@@ -579,6 +783,7 @@ class MainActivity : Activity() {
     }
 
     // Activar Assistive Touch
+
     private fun activateAssistiveTouch() {
 
         if (!Settings.canDrawOverlays(this)) {
@@ -597,61 +802,7 @@ class MainActivity : Activity() {
 
     private fun startAssistiveTouchService() {
 
+        if (!Settings.canDrawOverlays(this)) return
+
         val intent = Intent(
-            this,
-            AssistiveTouchService::class.java
-        )
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startService(intent)
-        } else {
-            startService(intent)
-        }
-    }
-
-    private fun launchApp(packageName: String) {
-
-        try {
-            val intent = packageManager
-                .getLaunchIntentForPackage(packageName)
-
-            if (intent != null) {
-                startActivity(intent)
-            } else {
-                Toast.makeText(
-                    this,
-                    "No se puede abrir esta aplicación",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "No se pudo abrir la aplicación",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    private fun roundedBackground(
-        color: Int,
-        radius: Float
-    ): GradientDrawable {
-
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius
-        }
-    }
-
-    private fun addSpace(
-        layout: LinearLayout,
-        height: Int
-    ) {
-        layout.addView(
-            View(this),
-            LinearLayout.LayoutParams(1, height)
-        )
-    }
-}
+           
