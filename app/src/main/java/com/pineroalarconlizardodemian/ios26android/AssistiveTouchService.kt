@@ -17,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
+import com.pineroalarconlizardodemian.ios26android.service.ControlCenterService
+
 class AssistiveTouchService : Service() {
 
     private lateinit var windowManager: WindowManager
@@ -167,10 +169,7 @@ class AssistiveTouchService : Service() {
 
             panel.addView(
                 item,
-                LinearLayout.LayoutParams(
-                    220,
-                    65
-                )
+                LinearLayout.LayoutParams(220, 65)
             )
         }
 
@@ -191,12 +190,11 @@ class AssistiveTouchService : Service() {
     private fun handleAction(action: String) {
 
         when {
+
             action.contains("Inicio") -> {
                 closeMenu()
 
-                val intent = Intent(
-                    Intent.ACTION_MAIN
-                ).apply {
+                val intent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
@@ -207,29 +205,49 @@ class AssistiveTouchService : Service() {
             action.contains("Centro de control") -> {
                 closeMenu()
 
-                sendBroadcast(
-                    Intent("com.pineroalarconlizardodemian.ios26android.OPEN_CONTROL_CENTER")
-                        .setPackage(packageName)
-                )
+                try {
+                    val intent = Intent(
+                        this,
+                        ControlCenterService::class.java
+                    ).apply {
+                        this.action = ControlCenterService.ACTION_SHOW
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(intent)
+                    } else {
+                        startService(intent)
+                    }
+
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this,
+                        "No se pudo abrir el Centro de control",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
 
             action.contains("Notificaciones") -> {
+                closeMenu()
+
                 Toast.makeText(
                     this,
-                    "Las notificaciones se integrarán después",
+                    "Las notificaciones se conectarán en el siguiente paso",
                     Toast.LENGTH_SHORT
                 ).show()
             }
 
             action.contains("Volumen") -> {
+                closeMenu()
+
                 val intent = Intent(
-                    android.provider.Settings.ACTION_SOUND_SETTINGS
+                    Settings.ACTION_SOUND_SETTINGS
                 ).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
 
                 startActivity(intent)
-                closeMenu()
             }
 
             action.contains("Apps recientes") -> {
@@ -246,18 +264,20 @@ class AssistiveTouchService : Service() {
 
     private fun closeMenu() {
         menu?.let {
-            windowManager.removeView(it)
+            if (it.isAttachedToWindow) {
+                windowManager.removeView(it)
+            }
         }
         menu = null
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-
         closeMenu()
 
         if (::button.isInitialized && button.isAttachedToWindow) {
             windowManager.removeView(button)
         }
+
+        super.onDestroy()
     }
 }
