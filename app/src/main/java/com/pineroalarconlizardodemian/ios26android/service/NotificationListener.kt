@@ -1,11 +1,11 @@
 
 package com.pineroalarconlizardodemian.ios26android.service
 
+import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.os.Handler
 import android.os.Looper
-import android.app.Notification
 
 data class NotificationItem(
     val appName: String,
@@ -23,13 +23,19 @@ class NotificationListener : NotificationListenerService() {
             private set
 
         @Volatile
-        var onNotificationsChanged: ((List<NotificationItem>) -> Unit)? = null
+        var activeInstance: NotificationListener? = null
+            private set
+
+        @Volatile
+        var onNotificationsChanged:
+            ((List<NotificationItem>) -> Unit)? = null
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        activeInstance = this
         updateNotifications()
     }
 
@@ -43,11 +49,22 @@ class NotificationListener : NotificationListenerService() {
         updateNotifications()
     }
 
+    fun clearAllNotifications() {
+        try {
+            cancelAllNotifications()
+            updateNotifications()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     private fun updateNotifications() {
         val updated = try {
             activeNotifications
                 ?.filter { !it.isOngoing }
+                ?.sortedByDescending { it.postTime }
                 ?.map { sbn ->
+
                     val extras = sbn.notification.extras
 
                     val appName = try {
@@ -61,18 +78,22 @@ class NotificationListener : NotificationListenerService() {
                         sbn.packageName
                     }
 
+                    val title = extras.getCharSequence(
+                        Notification.EXTRA_TITLE
+                    )?.toString() ?: appName
+
+                    val message = (
+                        extras.getCharSequence(
+                            Notification.EXTRA_BIG_TEXT
+                        ) ?: extras.getCharSequence(
+                            Notification.EXTRA_TEXT
+                        )
+                    )?.toString() ?: ""
+
                     NotificationItem(
                         appName = appName,
-                        title = extras.getCharSequence(
-                            Notification.EXTRA_TITLE
-                        )?.toString() ?: appName,
-                        text = (
-                            extras.getCharSequence(
-                                Notification.EXTRA_BIG_TEXT
-                            ) ?: extras.getCharSequence(
-                                Notification.EXTRA_TEXT
-                            )
-                        )?.toString() ?: "",
+                        title = title,
+                        text = message,
                         packageName = sbn.packageName,
                         postTime = sbn.postTime
                     )
@@ -90,11 +111,29 @@ class NotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        requestRebind(
-            android.content.ComponentName(
-                this,
-                NotificationListener::class.java
+
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+
+        try {
+            requestRebind(
+                android.content.ComponentName(
+                    this,
+                    NotificationListener::class.java
+                )
             )
-        )
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+            notifications = emptyList()
+        }
+
+        super.onDestroy()
     }
 }
